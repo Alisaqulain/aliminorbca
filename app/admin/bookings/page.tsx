@@ -1,13 +1,31 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Search, Filter, Download, Eye, CheckCircle, XCircle, Clock, Sparkles } from 'lucide-react'
 import Navbar from '@/components/Navbar'
+import { bookingsApi } from '@/lib/api'
+import { useToast } from '@/components/ToastProvider'
 
-const bookings = [
+interface BookingRow {
+  _id: string
+  pnr: string
+  passengerName: string
+  trainName: string
+  trainNumber: string
+  from: string
+  to: string
+  date: string
+  status: 'confirmed' | 'waiting' | 'cancelled'
+  amount: number
+  bookingDate: string
+  aiInsight: string
+  requestedSeatType?: 'normal' | 'vip' | 'tatkal'
+}
+
+const demoBookings: BookingRow[] = [
   {
-    id: '1',
+    _id: '1',
     pnr: 'PNR123456',
     passengerName: 'John Doe',
     trainName: 'Rajdhani Express',
@@ -21,7 +39,7 @@ const bookings = [
     aiInsight: 'High-value booking - VIP passenger',
   },
   {
-    id: '2',
+    _id: '2',
     pnr: 'PNR789012',
     passengerName: 'Jane Smith',
     trainName: 'Shatabdi Express',
@@ -29,13 +47,13 @@ const bookings = [
     from: 'Mumbai Central',
     to: 'Pune Junction',
     date: '2024-01-20',
-    status: 'pending',
+    status: 'waiting',
     amount: 1800,
     bookingDate: '2024-01-12',
     aiInsight: 'Potential cancellation risk - monitor',
   },
   {
-    id: '3',
+    _id: '3',
     pnr: 'PNR345678',
     passengerName: 'Bob Johnson',
     trainName: 'Duronto Express',
@@ -52,7 +70,52 @@ const bookings = [
 
 export default function ManageBookingsPage() {
   const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'confirmed' | 'pending' | 'cancelled'>('all')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'confirmed' | 'waiting' | 'cancelled'>('all')
+  const [bookings, setBookings] = useState<BookingRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [approvingId, setApprovingId] = useState<string | null>(null)
+  const { success, error: showError } = useToast()
+
+  useEffect(() => {
+    bookingsApi
+      .list()
+      .then(({ data, error }) => {
+        if (error || !data?.bookings) {
+          setBookings(demoBookings)
+          return
+        }
+
+        const mapped = (Array.isArray(data.bookings) ? data.bookings : []).map((booking: any): BookingRow => {
+          const train = typeof booking.trainId === 'object' ? booking.trainId : {}
+          return {
+            _id: String(booking._id),
+            pnr: booking.pnr || '-',
+            passengerName: booking.passengerDetails?.[0]?.name || 'Passenger',
+            trainName: train?.trainName || 'Train',
+            trainNumber: train?.trainNumber || '-',
+            from: train?.source || '-',
+            to: train?.destination || '-',
+            date: booking.journeyDate ? new Date(booking.journeyDate).toISOString().slice(0, 10) : '-',
+            status: booking.status === 'waiting' ? 'waiting' : booking.status === 'cancelled' ? 'cancelled' : 'confirmed',
+            amount: Number(booking.totalAmount || 0),
+            bookingDate: booking.bookingDate ? new Date(booking.bookingDate).toISOString().slice(0, 10) : '-',
+            aiInsight:
+              booking.status === 'waiting'
+                ? `Waitlist position #${booking.waitlistPosition || '-'}`
+                : booking.status === 'cancelled'
+                ? 'Cancelled booking'
+                : 'Confirmed booking',
+            requestedSeatType:
+              booking.requestedSeatType === 'vip' || booking.requestedSeatType === 'tatkal'
+                ? booking.requestedSeatType
+                : 'normal',
+          }
+        })
+        setBookings(mapped)
+      })
+      .catch(() => setBookings(demoBookings))
+      .finally(() => setLoading(false))
+  }, [])
 
   const filteredBookings = bookings.filter(booking => {
     const matchesSearch =
@@ -67,7 +130,7 @@ export default function ManageBookingsPage() {
     switch (status) {
       case 'confirmed':
         return 'bg-green-100 text-green-700'
-      case 'pending':
+      case 'waiting':
         return 'bg-yellow-100 text-yellow-700'
       case 'cancelled':
         return 'bg-red-100 text-red-700'
@@ -89,6 +152,38 @@ export default function ManageBookingsPage() {
     a.download = `bookings-export-${new Date().toISOString().slice(0, 10)}.csv`
     a.click()
     URL.revokeObjectURL(url)
+  }
+
+  const handleApprove = async (bookingId: string, seatType?: 'normal' | 'vip' | 'tatkal') => {
+    setApprovingId(bookingId)
+    const { error } = await bookingsApi.approve(bookingId, seatType)
+    setApprovingId(null)
+    if (error) {
+      showError(error)
+      return
+    }
+    setBookings((prev) =>
+      prev.map((booking) =>
+        booking._id === bookingId ? { ...booking, status: 'confirmed', aiInsight: 'Approved by admin' } : booking
+      )
+    )
+    success('Booking approved')
+  }
+
+  const handleCancel = async (bookingId: string) => {
+    setApprovingId(bookingId)
+    const { error } = await bookingsApi.cancel(bookingId)
+    setApprovingId(null)
+    if (error) {
+      showError(error)
+      return
+    }
+    setBookings((prev) =>
+      prev.map((booking) =>
+        booking._id === bookingId ? { ...booking, status: 'cancelled', aiInsight: 'Cancelled by admin' } : booking
+      )
+    )
+    success('Booking cancelled')
   }
 
   return (
@@ -128,7 +223,7 @@ export default function ManageBookingsPage() {
         >
           {[
             { label: 'Total Bookings', value: '2,458', icon: CheckCircle, color: 'blue' },
-            { label: 'Pending', value: '124', icon: Clock, color: 'yellow' },
+            { label: 'Waiting', value: String(bookings.filter((b) => b.status === 'waiting').length), icon: Clock, color: 'yellow' },
             { label: 'Cancelled', value: '89', icon: XCircle, color: 'red' },
           ].map((stat, index) => {
             const Icon = stat.icon
@@ -175,7 +270,7 @@ export default function ManageBookingsPage() {
             </div>
             <div className="flex items-center gap-2">
               <Filter className="w-5 h-5 text-gray-500" />
-              {['all', 'confirmed', 'pending', 'cancelled'].map((status) => (
+              {['all', 'confirmed', 'waiting', 'cancelled'].map((status) => (
                 <button
                   key={status}
                   onClick={() => setStatusFilter(status as any)}
@@ -215,9 +310,9 @@ export default function ManageBookingsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {filteredBookings.map((booking, index) => (
+                {!loading && filteredBookings.map((booking, index) => (
                   <motion.tr
-                    key={booking.id}
+                    key={booking._id}
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: 0.5 + index * 0.05 }}
@@ -267,13 +362,37 @@ export default function ManageBookingsPage() {
                         >
                           <Eye className="w-5 h-5" />
                         </motion.button>
-                        {booking.status === 'pending' && (
+                        {booking.status === 'waiting' && (
+                          <>
+                            <motion.button
+                              whileHover={{ scale: 1.05 }}
+                              whileTap={{ scale: 0.95 }}
+                              onClick={() => handleApprove(booking._id, booking.requestedSeatType || 'normal')}
+                              disabled={approvingId === booking._id}
+                              className="px-2 py-1 bg-green-100 text-green-700 rounded-lg text-xs font-semibold hover:bg-green-200 transition-colors"
+                            >
+                              {approvingId === booking._id ? 'Approving...' : `Approve ${booking.requestedSeatType || 'normal'}`}
+                            </motion.button>
+                            <motion.button
+                              whileHover={{ scale: 1.05 }}
+                              whileTap={{ scale: 0.95 }}
+                              onClick={() => handleApprove(booking._id, 'vip')}
+                              disabled={approvingId === booking._id}
+                              className="px-2 py-1 bg-purple-100 text-purple-700 rounded-lg text-xs font-semibold hover:bg-purple-200 transition-colors"
+                            >
+                              Confirm VIP
+                            </motion.button>
+                          </>
+                        )}
+                        {booking.status !== 'cancelled' && (
                           <motion.button
-                            whileHover={{ scale: 1.1 }}
-                            whileTap={{ scale: 0.9 }}
-                            className="px-3 py-1 bg-green-100 text-green-700 rounded-lg text-xs font-semibold hover:bg-green-200 transition-colors"
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() => handleCancel(booking._id)}
+                            disabled={approvingId === booking._id}
+                            className="px-2 py-1 bg-red-100 text-red-700 rounded-lg text-xs font-semibold hover:bg-red-200 transition-colors"
                           >
-                            Approve
+                            {approvingId === booking._id ? 'Processing...' : 'Cancel'}
                           </motion.button>
                         )}
                       </div>
@@ -283,6 +402,7 @@ export default function ManageBookingsPage() {
               </tbody>
             </table>
           </div>
+          {loading && <div className="px-6 py-6 text-gray-400">Loading bookings...</div>}
         </motion.div>
 
         {filteredBookings.length === 0 && (

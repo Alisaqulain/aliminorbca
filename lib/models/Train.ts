@@ -22,6 +22,11 @@ export interface ITrain extends Document {
   status: 'active' | 'inactive' | 'cancelled'
   seats?: ISeat[]
   runningDays?: string[]
+  seatConfig?: {
+    normalSeats: number
+    vipSeats: number
+    tatkalSeats: number
+  }
   createdAt: Date
 }
 
@@ -56,6 +61,11 @@ const TrainSchema = new Schema<ITrain>(
     status: { type: String, enum: ['active', 'inactive', 'cancelled'], default: 'active' },
     seats: [SeatSchema],
     runningDays: [String],
+    seatConfig: {
+      normalSeats: { type: Number, default: 0 },
+      vipSeats: { type: Number, default: 0 },
+      tatkalSeats: { type: Number, default: 0 },
+    },
     createdAt: { type: Date, default: Date.now },
   },
   { timestamps: true }

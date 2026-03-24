@@ -20,6 +20,7 @@ interface TrainRow {
   totalSeats: number
   availableSeats?: number
   price: number
+  seatConfig?: { normalSeats?: number; vipSeats?: number; tatkalSeats?: number }
   status: string
 }
 
@@ -39,6 +40,9 @@ export default function ManageTrainsPage() {
     departure: '08:00',
     arrival: '18:00',
     capacity: '720',
+    normalSeats: '720',
+    vipSeats: '0',
+    tatkalSeats: '0',
     price: '500',
   })
 
@@ -65,6 +69,9 @@ export default function ManageTrainsPage() {
       departure: train.departureTime || '08:00',
       arrival: train.arrivalTime || '18:00',
       capacity: String(train.totalSeats || 720),
+      normalSeats: String(train.seatConfig?.normalSeats ?? train.totalSeats ?? 720),
+      vipSeats: String(train.seatConfig?.vipSeats ?? 0),
+      tatkalSeats: String(train.seatConfig?.tatkalSeats ?? 0),
       price: String(train.price || 500),
     })
     setIsModalOpen(true)
@@ -80,6 +87,9 @@ export default function ManageTrainsPage() {
       departure: '08:00',
       arrival: '18:00',
       capacity: '720',
+      normalSeats: '720',
+      vipSeats: '0',
+      tatkalSeats: '0',
       price: '500',
     })
     setIsModalOpen(true)
@@ -98,6 +108,11 @@ export default function ManageTrainsPage() {
       departureTime: formData.departure,
       arrivalTime: formData.arrival,
       totalSeats: parseInt(formData.capacity, 10) || 720,
+      seatConfig: {
+        normalSeats: parseInt(formData.normalSeats, 10) || 0,
+        vipSeats: parseInt(formData.vipSeats, 10) || 0,
+        tatkalSeats: parseInt(formData.tatkalSeats, 10) || 0,
+      },
       price: parseInt(formData.price, 10) || 500,
     }
     if (editingTrain) {
@@ -291,6 +306,9 @@ export default function ManageTrainsPage() {
                   <FormInput label="Departure (HH:MM)" name="departure" type="time" value={formData.departure} onChange={handleFormChange} />
                   <FormInput label="Arrival (HH:MM)" name="arrival" type="time" value={formData.arrival} onChange={handleFormChange} />
                   <FormInput label="Total Seats" name="capacity" type="number" value={formData.capacity} onChange={handleFormChange} />
+                  <FormInput label="Normal Seats" name="normalSeats" type="number" value={formData.normalSeats} onChange={handleFormChange} />
+                  <FormInput label="VIP Seats" name="vipSeats" type="number" value={formData.vipSeats} onChange={handleFormChange} />
+                  <FormInput label="Tatkal Seats" name="tatkalSeats" type="number" value={formData.tatkalSeats} onChange={handleFormChange} />
                   <FormInput label="Base Price (₹)" name="price" type="number" value={formData.price} onChange={handleFormChange} />
                 </div>
                 <div className="flex gap-4 mt-6">

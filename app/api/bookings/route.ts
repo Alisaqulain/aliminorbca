@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json()
-    const { trainId, journeyDate, passengerDetails, classType, seatNumber, coach } = body
+    const { trainId, journeyDate, passengerDetails, classType, seatNumber, coach, seatType } = body
 
     if (!trainId || !journeyDate || !passengerDetails?.length) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
@@ -69,7 +69,21 @@ export async function POST(req: NextRequest) {
     const dateEnd = new Date(journeyDateObj)
     dateEnd.setHours(23, 59, 59, 999)
 
-    const bookedAgg = await Booking.aggregate([
+    const requestedSeatType: 'normal' | 'vip' | 'tatkal' =
+      seatType === 'vip' || seatType === 'tatkal' ? seatType : 'normal'
+
+    const seatConfig = train.seatConfig || {
+      normalSeats: Number(train.totalSeats || 0),
+      vipSeats: 0,
+      tatkalSeats: 0,
+    }
+    const quotaLimits = {
+      normal: Number(seatConfig.normalSeats || 0),
+      vip: Number(seatConfig.vipSeats || 0),
+      tatkal: Number(seatConfig.tatkalSeats || 0),
+    }
+
+    const confirmedByTypeAgg = await Booking.aggregate([
       {
         $match: {
           trainId: train._id,
@@ -78,13 +92,23 @@ export async function POST(req: NextRequest) {
         },
       },
       { $unwind: '$passengerDetails' },
-      { $count: 'total' },
+      { $group: { _id: '$allocatedSeatType', total: { $sum: 1 } } },
     ])
-    const bookedCount = bookedAgg[0]?.total ?? 0
-    const totalSeats = train.totalSeats ?? 720
-    const availableSeats = Math.max(0, totalSeats - bookedCount)
+    const confirmedByType = confirmedByTypeAgg.reduce(
+      (acc: Record<string, number>, row: { _id?: string; total?: number }) => {
+        const key = row._id || 'normal'
+        acc[key] = row.total || 0
+        return acc
+      },
+      {}
+    )
+
     const passengerCount = passengerDetails.length
-    const isWaitlist = availableSeats < passengerCount
+    const availableInRequestedQuota = Math.max(
+      0,
+      (quotaLimits[requestedSeatType] || 0) - (confirmedByType[requestedSeatType] || 0)
+    )
+    const isWaitlist = availableInRequestedQuota < passengerCount
     const waitlistAgg = await Booking.countDocuments({
       trainId,
       journeyDate: { $gte: journeyDateObj, $lte: dateEnd },
@@ -92,18 +116,28 @@ export async function POST(req: NextRequest) {
     })
     const waitlistPosition = isWaitlist ? waitlistAgg + 1 : undefined
 
-    const getCoachAndSeat = (seatIndex: number): { coach: string; seat: string } => {
-      const coachNum = Math.floor(seatIndex / 72) + 1
-      const seatNum = (seatIndex % 72) + 1
-      return { coach: `S${coachNum}`, seat: String(seatNum) }
+    const getCoachAndSeat = (
+      seatIndex: number,
+      qType: 'normal' | 'vip' | 'tatkal'
+    ): { coach: string; seat: string } => {
+      const prefixes: Record<'normal' | 'vip' | 'tatkal', string> = {
+        normal: 'N',
+        vip: 'V',
+        tatkal: 'T',
+      }
+      return { coach: prefixes[qType], seat: String(seatIndex + 1) }
     }
 
     let assignedCoach: string | undefined
     let assignedSeat: string | undefined
     if (!isWaitlist && passengerCount > 0) {
-      const first = getCoachAndSeat(bookedCount)
+      const bookedCountInQuota = confirmedByType[requestedSeatType] || 0
+      const first = getCoachAndSeat(bookedCountInQuota, requestedSeatType)
       assignedCoach = first.coach
-      assignedSeat = passengerCount === 1 ? first.seat : `${first.seat}-${getCoachAndSeat(bookedCount + passengerCount - 1).seat}`
+      assignedSeat =
+        passengerCount === 1
+          ? first.seat
+          : `${first.seat}-${getCoachAndSeat(bookedCountInQuota + passengerCount - 1, requestedSeatType).seat}`
     }
 
     const pnr = generatePNR()
@@ -116,6 +150,8 @@ export async function POST(req: NextRequest) {
       passengerDetails,
       journeyDate: journeyDateObj,
       status: isWaitlist ? 'waiting' : 'confirmed',
+      requestedSeatType,
+      allocatedSeatType: requestedSeatType,
       pnr,
       totalAmount,
       waitlistPosition,
@@ -124,7 +160,7 @@ export async function POST(req: NextRequest) {
     await Notification.create({
       userId: payload.id,
       message: isWaitlist
-        ? `Booking ${pnr} added to waitlist at position ${waitlistPosition}. You will be notified when confirmed.`
+        ? `Booking ${pnr} added to pending queue at position ${waitlistPosition}. You will be notified when confirmed.`
         : `Booking confirmed! PNR: ${pnr}. Complete payment to get your ticket.`,
       type: 'booking',
       relatedId: booking._id,

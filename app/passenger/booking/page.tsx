@@ -33,6 +33,7 @@ function BookingContent() {
   })
   const [errors, setErrors] = useState<{ [key: string]: string }>({})
   const [submitting, setSubmitting] = useState(false)
+  const [seatType, setSeatType] = useState<'normal' | 'vip' | 'tatkal'>('normal')
 
   useEffect(() => {
     if (trainId) {
@@ -69,6 +70,7 @@ function BookingContent() {
         journeyDate,
         passengerDetails,
         classType,
+        seatType,
       })
       setSubmitting(false)
       if (error) {
@@ -270,7 +272,32 @@ function BookingContent() {
                       <p className="text-sm text-gray-500">Passengers</p>
                       <p className="font-semibold">{passengersCount}</p>
                     </div>
+                    <div>
+                      <p className="text-sm text-gray-500">Seat Type</p>
+                      <p className="font-semibold uppercase">{seatType}</p>
+                    </div>
                   </div>
+                </div>
+
+                <div className="p-6 bg-gray-50 rounded-xl">
+                  <h3 className="font-bold text-gray-900 mb-4">Seat Request</h3>
+                  <div className="grid grid-cols-3 gap-3">
+                    {(['normal', 'vip', 'tatkal'] as const).map((type) => (
+                      <button
+                        key={type}
+                        onClick={() => setSeatType(type)}
+                        className={`px-3 py-2 rounded-lg border text-sm font-semibold uppercase ${
+                          seatType === type ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-300'
+                        }`}
+                        type="button"
+                      >
+                        {type}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-gray-500 mt-2">
+                    VIP requests require admin approval if VIP quota is full.
+                  </p>
                 </div>
 
                 <div className="p-6 bg-gray-50 rounded-xl">

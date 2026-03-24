@@ -73,9 +73,12 @@ export const bookingsApi = {
     classType?: string
     seatNumber?: string
     coach?: string
+    seatType?: 'normal' | 'vip' | 'tatkal'
   }) => api<{ booking: unknown; totalAmount: number; paymentRequired: boolean }>('/api/bookings', { method: 'POST', body: JSON.stringify(body) }),
   get: (id: string) => api<{ booking: unknown }>(`/api/bookings/${id}`),
   cancel: (id: string) => api<{ message: string }>(`/api/bookings/${id}`, { method: 'DELETE' }),
+  approve: (id: string, seatType?: 'normal' | 'vip' | 'tatkal') =>
+    api<{ message: string; booking: unknown }>(`/api/bookings/${id}`, { method: 'PATCH', body: JSON.stringify({ seatType }) }),
 }
 
 export const paymentsApi = {

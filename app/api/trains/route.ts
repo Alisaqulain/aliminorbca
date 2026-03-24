@@ -85,6 +85,7 @@ export async function POST(req: NextRequest) {
       departureTime,
       arrivalTime,
       totalSeats,
+      seatConfig,
       price,
       pricePerClass,
       runningDays,
@@ -94,6 +95,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
     }
 
+    const parsedSeatConfig = {
+      normalSeats: Number(seatConfig?.normalSeats || totalSeats),
+      vipSeats: Number(seatConfig?.vipSeats || 0),
+      tatkalSeats: Number(seatConfig?.tatkalSeats || 0),
+    }
+    const computedTotalSeats = parsedSeatConfig.normalSeats + parsedSeatConfig.vipSeats + parsedSeatConfig.tatkalSeats
+
     await connectDB()
     const train = await Train.create({
       trainNumber,
@@ -102,8 +110,9 @@ export async function POST(req: NextRequest) {
       destination,
       departureTime,
       arrivalTime,
-      totalSeats,
-      availableSeats: totalSeats,
+      totalSeats: computedTotalSeats > 0 ? computedTotalSeats : totalSeats,
+      availableSeats: computedTotalSeats > 0 ? computedTotalSeats : totalSeats,
+      seatConfig: parsedSeatConfig,
       price,
       pricePerClass: pricePerClass || { sleeper: price * 0.8, ac3: price, ac2: price * 1.4, ac1: price * 2 },
       status: 'active',

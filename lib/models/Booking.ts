@@ -21,6 +21,8 @@ export interface IBooking extends Document {
   pnr: string
   totalAmount: number
   waitlistPosition?: number
+  requestedSeatType?: 'normal' | 'vip' | 'tatkal'
+  allocatedSeatType?: 'normal' | 'vip' | 'tatkal'
   createdAt: Date
 }
 
@@ -49,6 +51,8 @@ const BookingSchema = new Schema<IBooking>(
     pnr: { type: String, required: true, unique: true },
     totalAmount: { type: Number, required: true },
     waitlistPosition: Number,
+    requestedSeatType: { type: String, enum: ['normal', 'vip', 'tatkal'], default: 'normal' },
+    allocatedSeatType: { type: String, enum: ['normal', 'vip', 'tatkal'], default: 'normal' },
     createdAt: { type: Date, default: Date.now },
   },
   { timestamps: true }
