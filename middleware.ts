@@ -13,11 +13,12 @@ const adminLoginPath = '/login/admin'
 
 async function verifyToken(token: string): Promise<{ id: string; role: string } | null> {
   try {
-    const { payload } = await jwtVerify(token, JWT_SECRET)
+    const { payload } = await jwtVerify(      token, JWT_SECRET)
     return { id: (payload.id as string) || '', role: (payload.role as string) || 'passenger' }
   } catch {
     return null
   }
+
 }
 
 function getToken(req: NextRequest): string | null {
